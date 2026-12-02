@@ -22,8 +22,8 @@ describe('the repository', () => {
     const version = pkg.devDependencies['@ai-ecoverse/slicc-shared-web'];
     const [major, minor] = version.split('.').map(Number);
     assert.ok(
-      major > 2 || (major === 2 && minor >= 12),
-      'windows-test needs slicc-shared-web 2.12.0 or later'
+      major > 3 || (major === 3 && minor >= 1),
+      'semantic-release 26 needs the release job on Node 26.13, from slicc-shared-web 3.1.0'
     );
     assert.deepEqual(uses, [
       `ai-ecoverse/slicc-shared-web/.github/workflows/pipeline.yml@v${version}`,
@@ -183,9 +183,9 @@ describe('the repository', () => {
       encoding: 'utf8',
     });
     assert.equal(pack.status, 0, pack.stderr);
-    const files = JSON.parse(pack.stdout)[0]
-      .files.map((file) => file.path)
-      .sort();
+    const packed = JSON.parse(pack.stdout);
+    const [entry] = Array.isArray(packed) ? packed : Object.values(packed);
+    const files = entry.files.map((file) => file.path).sort();
     const expected = [
       'LICENSE',
       'README.md',

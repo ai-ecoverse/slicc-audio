@@ -288,7 +288,7 @@ npm run test:unit
 
 `npm install` runs `slicc-install-hooks`, which gives each worktree its own hooks through the committed `.githooks/`.
 
-CI is `.github/workflows/ci.yml`, the only workflow, which runs [slicc-shared-web's pipeline](https://github.com/ai-ecoverse/slicc-shared-web#pipeline) at the devDependency's version: `npm run lint`, then `npm test` on Linux, `npm run test:windows` on `windows-latest`, then on a pull request the Claude and Codex reviews. The merge queue requires `ci / integration` and `ci / review`. On a push to `main`, semantic-release releases and publishes to npm through trusted publishing, with provenance from `ci.yml`, so commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
+CI is `.github/workflows/ci.yml`, the only workflow, which runs [slicc-shared-web's pipeline](https://github.com/ai-ecoverse/slicc-shared-web#pipeline) at the devDependency's version: `npm run lint`, then `npm test` on Linux, `npm run test:windows` on `windows-latest`, then on a pull request the Claude and Codex reviews. The merge queue requires `ci / integration` and `ci / review`. On a push to `main`, semantic-release 26, which needs Node 26.13 or newer and so needs the pipeline at 3.1.0 or later, whose release job runs on that Node while every other job stays on Node 24, releases and publishes to npm through trusted publishing, with provenance from `ci.yml`, so commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
 
 ## License
 
