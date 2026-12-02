@@ -21,7 +21,10 @@ describe('the repository', () => {
     const uses = [...ci.matchAll(/^\s*uses:\s*(\S+)\s*$/gm)].map((match) => match[1]);
     const version = pkg.devDependencies['@ai-ecoverse/slicc-shared-web'];
     const [major, minor] = version.split('.').map(Number);
-    assert.ok(major === 2 && minor >= 12, 'windows-test needs slicc-shared-web 2.12.0 or later');
+    assert.ok(
+      major > 2 || (major === 2 && minor >= 12),
+      'windows-test needs slicc-shared-web 2.12.0 or later'
+    );
     assert.deepEqual(uses, [
       `ai-ecoverse/slicc-shared-web/.github/workflows/pipeline.yml@v${version}`,
     ]);
