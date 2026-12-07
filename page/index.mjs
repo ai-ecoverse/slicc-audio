@@ -2,7 +2,18 @@ import { listenOf } from './listen.mjs';
 import { ortllamaOf } from './ortllama.mjs';
 import { soundOf } from './sound.mjs';
 import { speechOf } from './speech.mjs';
-import { decode, drain, KINDS, LANGUAGES, MAX_UNREAD, named, ORTLLAMA, streamed } from './util.mjs';
+import {
+  DEVICE,
+  decode,
+  drain,
+  KINDS,
+  LANGUAGES,
+  MAX_SECONDS,
+  MAX_UNREAD,
+  named,
+  ORTLLAMA,
+  streamed,
+} from './util.mjs';
 import { chime, sniff } from './wav.mjs';
 
 export { drain, ORTLLAMA, streamed } from './util.mjs';
@@ -66,11 +77,21 @@ export function createAudio({
       await drain(body);
       if (options.gate !== undefined && typeof options.gate !== 'boolean')
         throw new TypeError('invalid gate');
+      const { seconds, device } = options;
+      if (
+        seconds !== undefined &&
+        !(typeof seconds === 'number' && seconds > 0 && seconds <= MAX_SECONDS)
+      )
+        throw new TypeError('invalid seconds');
+      if (device !== undefined && !(typeof device === 'string' && DEVICE.test(device)))
+        throw new TypeError('invalid device');
       if (signal.aborted) return '';
       const stream = await microphone(options);
       if (typeof stream === 'string') return stream;
-      const limit = options.gate === false ? MAX_UNREAD : undefined;
-      return streamed((push, closed) => capture(stream, options, [signal, closed], push), limit);
+      return streamed(
+        (push, closed) => capture(stream, options, [signal, closed], push),
+        MAX_UNREAD
+      );
     },
     async 'audio.transcribe'({ options, body, signal }) {
       const bytes = await drain(body);

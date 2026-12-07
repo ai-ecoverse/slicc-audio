@@ -163,6 +163,7 @@ export function fakeBrowser(options = {}) {
       return node;
     }
     createAnalyser() {
+      if (o.analyserError) throw new DOMException('no analyser', o.analyserError);
       return {
         fftSize: 0,
         getFloatTimeDomainData(frame) {
@@ -173,6 +174,7 @@ export function fakeBrowser(options = {}) {
     createMediaStreamSource(stream) {
       return {
         connect() {
+          if (o.connectError) throw new DOMException('no connection', o.connectError);
           log.push(['analyse', stream.id]);
         },
       };
