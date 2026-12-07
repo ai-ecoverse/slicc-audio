@@ -859,6 +859,116 @@ describe('audio.record', () => {
     }
   });
 
+  it('stops the microphone and closes the context when setting up the speech gate throws', async () => {
+    for (const fault of [
+      { analyserError: 'InvalidStateError' },
+      { connectError: 'InvalidAccessError' },
+    ]) {
+      const p = page(fault);
+      await assert.rejects(p.ask('audio.record', { seconds: 5 }), {
+        name: Object.values(fault)[0],
+      });
+      assert.ok(p.log.some(([what]) => what === 'track stop'));
+      assert.deepEqual(p.log.at(-1), ['close']);
+      assert.ok(!p.log.some(([what]) => what === 'record'));
+    }
+  });
+
+  it('errors the stream and stops the tracks past 64 MiB held back before the speech', async () => {
+    const browser = fakeBrowser({ chunkBytes: 9 * 1024 * 1024, level: () => 0 });
+    const a = createAudio({ scope: browser.scope });
+    const reply = await a.handle({
+      kind: 'audio.record',
+      options: { seconds: 30 },
+      body: body(''),
+      signal: new AbortController().signal,
+    });
+    await until(() => browser.log.some(([what]) => what === 'stopped'));
+    assert.ok(browser.recorders[0].count > 7);
+    assert.ok(browser.log.some(([what]) => what === 'track stop'));
+    await assert.rejects(reply.getReader().read(), {
+      name: 'Error',
+      message: 'the program reads too slowly',
+    });
+  });
+
+  it('errors the stream past 64 MiB unread after the speech, counting what it held back', async () => {
+    const held = () => browser.recorders[0]?.count >= 4;
+    const browser = fakeBrowser({ chunkBytes: 9 * 1024 * 1024, level: () => (held() ? 0.5 : 0) });
+    const a = createAudio({ scope: browser.scope, tick: 5 });
+    const reply = await a.handle({
+      kind: 'audio.record',
+      options: { seconds: 30 },
+      body: body(''),
+      signal: new AbortController().signal,
+    });
+    await until(() => browser.log.some(([what]) => what === 'stopped'));
+    assert.ok(browser.recorders[0].count < 12, String(browser.recorders[0].count));
+    assert.ok(browser.log.some(([what]) => what === 'track stop'));
+    const reader = reply.getReader();
+    let size = 0;
+    await assert.rejects(
+      (async () => {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          size += value.length;
+        }
+      })(),
+      { name: 'Error', message: 'the program reads too slowly' }
+    );
+    assert.equal(size, 0);
+    const speak = fakeBrowser({ chunkBytes: 9 * 1024 * 1024, level: () => 0.5 });
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 150);
+    const kept = await createAudio({ scope: speak.scope }).handle({
+      kind: 'audio.record',
+      options: { seconds: 30 },
+      body: body(''),
+      signal: stop.signal,
+    });
+    let read = 0;
+    for await (const chunk of kept) read += chunk.length;
+    assert.ok(read > 64 * 1024 * 1024, String(read));
+  });
+
+  it('refuses a seconds or a device out of range before it opens the microphone', async () => {
+    const bad = [
+      [{ seconds: -1 }, 'invalid seconds'],
+      [{ seconds: 0 }, 'invalid seconds'],
+      [{ seconds: '5' }, 'invalid seconds'],
+      [{ seconds: Number.NaN }, 'invalid seconds'],
+      [{ seconds: Number.POSITIVE_INFINITY }, 'invalid seconds'],
+      [{ seconds: 86400.001 }, 'invalid seconds'],
+      [{ seconds: null }, 'invalid seconds'],
+      [{ gate: false, seconds: 1e12 }, 'invalid seconds'],
+      [{ device: '' }, 'invalid device'],
+      [{ device: 5 }, 'invalid device'],
+      [{ device: 'x'.repeat(257) }, 'invalid device'],
+      [{ device: 'usb\nhear: fine' }, 'invalid device'],
+      [{ devices: true, device: 'x'.repeat(257) }, 'invalid device'],
+    ];
+    for (const [options, message] of bad) {
+      const p = page();
+      await assert.rejects(p.ask('audio.record', options), { name: 'TypeError', message });
+      assert.deepEqual(p.log, []);
+    }
+    const p = page({ micError: 'OverconstrainedError' });
+    const id = 'f'.repeat(256);
+    await refusal(p.ask('audio.record', { device: id }), 'NotFoundError', `no microphone ${id}`);
+    const most = page({ level: () => 0.5 });
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 40);
+    const out = await most.text(
+      'audio.record',
+      { seconds: 86400, device: 'usb' },
+      undefined,
+      stop.signal
+    );
+    assert.match(out, /^\[1\]/);
+    assert.equal(await page().text('audio.record', { seconds: 0.001 }), '');
+  });
+
   it('refuses a gate that is not a boolean before it opens the microphone', async () => {
     for (const gate of ['false', 0, null]) {
       const p = page();

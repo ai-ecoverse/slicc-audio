@@ -2,6 +2,8 @@ export const ORTLLAMA = 'http://11435.kernel.localhost';
 export const MAX_BODY = 64 * 1024 * 1024;
 export const MAX_INPUT = 4096;
 export const MAX_UNREAD = 64 * 1024 * 1024;
+export const MAX_SECONDS = 86400;
+export const DEVICE = /^[^\p{Cc}]{1,256}$/u;
 export const KINDS = [
   'audio.play',
   'audio.say',

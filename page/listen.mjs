@@ -1,4 +1,4 @@
-import { decode, ending, lines, MIC, named, parse, stamp, streamed } from './util.mjs';
+import { decode, ending, lines, MAX_UNREAD, MIC, named, parse, stamp, streamed } from './util.mjs';
 
 export function listenOf({ scope, silence, tick, threshold }, { context }) {
   async function recognize(options, signal) {
@@ -57,21 +57,6 @@ export function listenOf({ scope, silence, tick, threshold }, { context }) {
     );
   }
 
-  function transcript(bytes, format) {
-    if (format === 'srt') return decode(bytes);
-    const json = parse(bytes);
-    if (!json) throw new Error('ortllama answered with something other than JSON');
-    if (format === 'timestamps') {
-      return (json.segments ?? [])
-        .filter((s) => s.text?.trim())
-        .map((s) => `[${stamp(s.start)} --> ${stamp(s.end)}] ${s.text.trim()}\n`)
-        .join('');
-    }
-    return lines(String(json.text ?? ''))
-      .map((l) => `${l}\n`)
-      .join('');
-  }
-
   async function microphone(options) {
     const media = scope.navigator?.mediaDevices;
     if (!media?.getUserMedia) throw named('NotSupportedError', 'no microphone in this browser');
@@ -128,38 +113,50 @@ export function listenOf({ scope, silence, tick, threshold }, { context }) {
     let chain = Promise.resolve();
     let flowing = !gated;
     let held = [];
+    let size = 0;
+    let failed;
+    let meter;
+    let timer;
     const stop = () => {
       if (recorder.state !== 'inactive') recorder.stop();
       release(stream);
     };
-    const stopped = new Promise((resolve) => {
-      recorder.onstop = resolve;
-    });
-    recorder.ondataavailable = (event) => {
-      chain = chain.then(async () => {
-        if (!event.data?.size) return;
-        const bytes = new Uint8Array(await event.data.arrayBuffer());
-        if (flowing) push(bytes);
-        else held.push(bytes);
-      });
-    };
-    const speak = () => {
-      chain = chain.then(() => {
-        flowing = true;
-        for (const bytes of held) push(bytes);
-        held = [];
-      });
-    };
-    const meter = gated
-      ? listen(ctx, stream, { silence, tick, threshold, pause: options.pause }, speak, stop)
-      : undefined;
-    const seconds = options.seconds ?? (gated ? 30 : undefined);
-    const timer = seconds === undefined ? undefined : setTimeout(stop, seconds * 1000);
-    signal.addEventListener('abort', stop, { once: true });
     try {
+      const stopped = new Promise((resolve) => {
+        recorder.onstop = resolve;
+      });
+      recorder.ondataavailable = (event) => {
+        chain = chain.then(async () => {
+          if (!event.data?.size || failed) return;
+          const bytes = new Uint8Array(await event.data.arrayBuffer());
+          if (flowing) push(bytes);
+          else if (size + bytes.length > MAX_UNREAD) {
+            failed = new Error('the program reads too slowly');
+            held = [];
+            stop();
+          } else {
+            size += bytes.length;
+            held.push(bytes);
+          }
+        });
+      };
+      const speak = () => {
+        chain = chain.then(() => {
+          flowing = true;
+          for (const bytes of held) push(bytes);
+          held = [];
+        });
+      };
+      meter = gated
+        ? listen(ctx, stream, { silence, tick, threshold, pause: options.pause }, speak, stop)
+        : undefined;
+      const seconds = options.seconds ?? (gated ? 30 : undefined);
+      timer = seconds === undefined ? undefined : setTimeout(stop, seconds * 1000);
+      signal.addEventListener('abort', stop, { once: true });
       recorder.start(250);
       await stopped;
       await chain;
+      if (failed) throw failed;
     } finally {
       clearInterval(meter);
       clearTimeout(timer);
@@ -170,6 +167,21 @@ export function listenOf({ scope, silence, tick, threshold }, { context }) {
   }
 
   return { capture, microphone, recognize, transcript };
+}
+
+function transcript(bytes, format) {
+  if (format === 'srt') return decode(bytes);
+  const json = parse(bytes);
+  if (!json) throw new Error('ortllama answered with something other than JSON');
+  if (format === 'timestamps') {
+    return (json.segments ?? [])
+      .filter((s) => s.text?.trim())
+      .map((s) => `[${stamp(s.start)} --> ${stamp(s.end)}] ${s.text.trim()}\n`)
+      .join('');
+  }
+  return lines(String(json.text ?? ''))
+    .map((l) => `${l}\n`)
+    .join('');
 }
 
 function listen(ctx, stream, { silence, tick, threshold, pause }, speak, stop) {
