@@ -57,7 +57,7 @@ Every command exits 0 on success, 1 when something fails (a missing tool, engine
 
 What you can rely on:
 
-- The text you speak and the transcript you hear never appear in an error, a log or a process's argv.
+- The text you speak and the transcript you hear never appear in an error or a log, nor in a process's argv, except on Linux hosts with `spd-say`, which takes the text as an argument.
 - In SLICC, seven's page checks every request, and asks for a click, before anything plays or listens; the microphone also needs the browser's permission.
 - Apart from the installers and `--upgrade`, the only thing slicc-audio downloads is a whisper.cpp model on a host, checked against the hub's SHA-256. slicc-ortllama reads only the Hugging Face cache, and `--warmup` runs or prints the `hf download` command that fills it.
 - The installers verify every download against its checksum.
