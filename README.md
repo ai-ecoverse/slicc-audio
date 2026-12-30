@@ -1,5 +1,7 @@
 # slicc-audio
 
+![A felt parrot with headphones sits on the horn of a gramophone](https://raw.githubusercontent.com/ai-ecoverse/slicc-audio/main/docs/hero.webp)
+
 Speech, listening and sound for SLICC and for ordinary computers. `say` reads text aloud, `hear` writes down what it hears, `afplay` plays a sound file and `chime` plays a short notification sound. They take the options of macOS `say` and `afplay` and of the [`hear`](https://github.com/sveinbjornt/hear) CLI wherever those make sense, so a script or an agent written for a Mac works in a SLICC tab too.
 
 SLICC's kernel processes have no speakers or microphone; seven's page does, and slicc-audio lets a shell script use them. On macOS, Linux and Windows the same four commands are called `scsay`, `schear`, `scplay` and `scchime`, so they never shadow the host's own `say` or `afplay`; they hand off to the platform's own tools, or to local models through [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [slicc-ortllama](https://github.com/ai-ecoverse/slicc-ortllama) or [Ollama](https://ollama.com).
